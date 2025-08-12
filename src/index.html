@@ -1,0 +1,201 @@
+// App.js
+import React, { useState, useEffect } from "react";
+import { initializeApp } from "firebase/app";
+import {
+  getAuth,
+  signInWithPopup,
+  GoogleAuthProvider,
+  signOut,
+  onAuthStateChanged,
+} from "firebase/auth";
+import {
+  getStorage,
+  ref,
+  uploadBytes,
+  getDownloadURL,
+  listAll,
+} from "firebase/storage";
+
+// ====== আপনার Firebase Config এখানে বসান ======
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY_HERE",
+  authDomain: "YOUR_AUTH_DOMAIN_HERE",
+  projectId: "YOUR_PROJECT_ID_HERE",
+  storageBucket: "YOUR_STORAGE_BUCKET_HERE",
+  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+  appId: "YOUR_APP_ID",
+};
+// ================================================
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const storage = getStorage(app);
+const provider = new GoogleAuthProvider();
+
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [images, setImages] = useState([]);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+
+  // ইউজার চেঞ্জের জন্য লিসেনার
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      if (currentUser) {
+        fetchImages();
+      } else {
+        setImages([]);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Storage থেকে ছবি লোড করা
+  const fetchImages = async () => {
+    try {
+      const listRef = ref(storage, "photos/");
+      const res = await listAll(listRef);
+      const urls = await Promise.all(
+        res.items.map(async (itemRef) => {
+          const url = await getDownloadURL(itemRef);
+          return url;
+        })
+      );
+      setImages(urls);
+    } catch (err) {
+      console.error("Error fetching images: ", err);
+    }
+  };
+
+  // গুগল লগইন
+  const login = () => {
+    signInWithPopup(auth, provider).catch((err) => {
+      setError(err.message);
+    });
+  };
+
+  // লগআউট
+  const logout = () => {
+    signOut(auth).catch((err) => {
+      setError(err.message);
+    });
+  };
+
+  // ছবি আপলোড হ্যান্ডলার
+  const handleUpload = async (e) => {
+    const file = e.target.files[0];
+    setError("");
+    if (!file) return;
+
+    // পজিটিভ ছবি চেক করা যেতে পারে এখানে (এখন skip করা আছে)
+
+    try {
+      setUploading(true);
+      const storageRef = ref(storage, `photos/${file.name}_${Date.now()}`);
+      await uploadBytes(storageRef, file);
+      const url = await getDownloadURL(storageRef);
+      setImages((prev) => [url, ...prev]);
+      setUploading(false);
+    } catch (err) {
+      setError("Upload failed: " + err.message);
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div
+      style={{
+        fontFamily: "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif",
+        maxWidth: 900,
+        margin: "auto",
+      }}
+    >
+      <header
+        style={{
+          backgroundColor: "#0D47A1",
+          color: "white",
+          padding: "15px 20px",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          borderRadius: "0 0 8px 8px",
+        }}
+      >
+        <h1 style={{ margin: 0, fontWeight: "bold", fontSize: 28 }}>PHOTOCLIP</h1>
+        <div>
+          {user ? (
+            <>
+              <span style={{ marginRight: 15 }}>
+                স্বাগতম, {user.displayName}
+              </span>
+              <button
+                onClick={logout}
+                style={{
+                  padding: "8px 14px",
+                  borderRadius: 6,
+                  border: "none",
+                  backgroundColor: "#E53935",
+                  color: "white",
+                  cursor: "pointer",
+                }}
+              >
+                Logout
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={login}
+              style={{
+                padding: "8px 14px",
+                borderRadius: 6,
+                border: "none",
+                backgroundColor: "#43A047",
+                color: "white",
+                cursor: "pointer",
+              }}
+            >
+              Login with Google
+            </button>
+          )}
+        </div>
+      </header>
+
+      <main style={{ padding: 20 }}>
+        {user ? (
+          <>
+            <label
+              htmlFor="upload"
+              style={{
+                display: "inline-block",
+                padding: "12px 25px",
+                backgroundColor: "#1976D2",
+                color: "white",
+                borderRadius: 8,
+                cursor: uploading ? "not-allowed" : "pointer",
+                marginBottom: 20,
+                fontWeight: "bold",
+                userSelect: "none",
+              }}
+            >
+              {uploading ? "Uploading..." : "আপলোড করুন"}
+            </label>
+            <input
+              id="upload"
+              type="file"
+              accept="image/*"
+              style={{ display: "none" }}
+              onChange={handleUpload}
+              disabled={uploading}
+            />
+
+            {error && (
+              <p style={{ color: "red", marginTop: 10, fontWeight: "bold" }}>
+                {error}
+              </p>
+            )}
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateCol
